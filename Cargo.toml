@@ -1,0 +1,19 @@
+[package]
+name = "dterm"
+version = "0.1.0"
+edition = "2021"
+description = "A simple terminal multiplexer with tabs and split panes"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+crossterm = { version = "0.28", features = ["bracketed-paste"] }
+portable-pty = "0.8"
+ratatui = "0.29"
+vt100 = "0.15"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
