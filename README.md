@@ -41,7 +41,7 @@ dterm
 ```
 
 dterm starts your `$SHELL` (falling back to `/bin/sh`) in a single pane. Run
-`dterm --help` for the key list, or `dterm --version` for the version.
+`dterm --help` for the key list, or `dterm -v` for the version.
 
 ### Tabs
 

@@ -29,7 +29,7 @@ use app::{App, AppEvent};
 const HELP: &str = "\
 dterm - a simple terminal multiplexer
 
-USAGE: dterm [--help] [--version]
+USAGE: dterm [-h|--help] [-v|--version]
 
 TABS
   Ctrl+T                 new tab
@@ -79,8 +79,8 @@ fn main() -> Result<()> {
             print!("{HELP}");
             return Ok(());
         }
-        Some("-V") | Some("--version") => {
-            println!("dterm {}", env!("CARGO_PKG_VERSION"));
+        Some("-v") | Some("-V") | Some("--version") => {
+            println!("dterm v{}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
         Some(other) => bail!("unknown argument '{other}' (try --help)"),
