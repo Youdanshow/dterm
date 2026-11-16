@@ -3,6 +3,10 @@
 
 use std::io::Write;
 use std::process::{Command, Stdio};
+use std::sync::mpsc::{self, Sender};
+use std::sync::OnceLock;
+use std::thread;
+use std::time::{Duration, Instant};
 
 fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -22,6 +26,12 @@ fn wayland() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some()
 }
 
+/// How long a helper may take before it is given up on.
+const HELPER_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Feed `text` to a helper and wait until it has taken the selection (these
+/// helpers fork a background process to keep serving it, then exit).
+/// Returns false when the helper is missing, fails or times out.
 fn pipe_to(cmd: &str, args: &[&str], text: &str) -> bool {
     let child = Command::new(cmd)
         .args(args)
@@ -33,20 +43,27 @@ fn pipe_to(cmd: &str, args: &[&str], text: &str) -> bool {
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(text.as_bytes());
     }
-    // Reap in the background: some helpers linger to serve the selection.
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    true
+    let deadline = Instant::now() + HELPER_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return false;
+            }
+        }
+    }
 }
 
-/// Put `text` on the clipboard (and the primary selection).
-pub fn copy(text: &str) {
-    // OSC 52 works over SSH and without any helper, when the host allows it.
-    let mut out = std::io::stdout();
-    let _ = write!(out, "\x1b]52;c;{}\x07", base64(text.as_bytes()));
-    let _ = out.flush();
-
+/// Hand `text` to the installed clipboard helper, one selection at a time.
+///
+/// The helpers must not overlap: on compositors without a data-control
+/// protocol (GNOME), wl-copy has to grab keyboard focus for an instant, and
+/// two instances started together steal it from each other so that one of
+/// the selections is silently left unchanged.
+fn set_selections(text: &str) {
     if wayland() {
         pipe_to("wl-copy", &[], text);
         pipe_to("wl-copy", &["--primary"], text);
@@ -57,6 +74,32 @@ pub fn copy(text: &str) {
             pipe_to("xsel", &["-ip"], text);
         }
     }
+}
+
+/// Put `text` on the clipboard (and the primary selection).
+pub fn copy(text: &str) {
+    // OSC 52 works over SSH and without any helper, when the host allows it.
+    let mut out = std::io::stdout();
+    let _ = write!(out, "\x1b]52;c;{}\x07", base64(text.as_bytes()));
+    let _ = out.flush();
+
+    // A single worker runs the helpers, so the UI never waits on them and
+    // copies made in quick succession cannot race each other either.
+    static WORKER: OnceLock<Sender<String>> = OnceLock::new();
+    let tx = WORKER.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<String>();
+        thread::spawn(move || {
+            while let Ok(mut text) = rx.recv() {
+                // Only the newest selection matters.
+                while let Ok(newer) = rx.try_recv() {
+                    text = newer;
+                }
+                set_selections(&text);
+            }
+        });
+        tx
+    });
+    let _ = tx.send(text.to_string());
 }
 
 fn read_from(cmd: &str, args: &[&str]) -> Option<String> {
