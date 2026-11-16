@@ -34,13 +34,30 @@ sudo apt install ./target/deb/dterm_*.deb
 
 `sudo make uninstall` removes the installed binary.
 
+### Windows
+
+dterm also runs on Windows 10 (1809 or later) and Windows 11. The exe is
+standalone: copy it anywhere on your `PATH` and run it from Windows Terminal.
+To cross-compile it from Linux:
+
+```sh
+rustup target add x86_64-pc-windows-gnu
+sudo apt install mingw-w64
+make windows        # build target/windows/dterm-<version>-x86_64.exe
+```
+
+On Windows, panes run `%COMSPEC%` (normally `cmd.exe`), copy and paste use the
+Windows clipboard directly, and new panes open in the directory dterm was
+started from.
+
 ## Usage
 
 ```sh
 dterm
 ```
 
-dterm starts your `$SHELL` (falling back to `/bin/sh`) in a single pane. Run
+dterm starts your `$SHELL` (falling back to `/bin/sh`; `%COMSPEC%` on Windows)
+in a single pane. Run
 `dterm --help` for the key list, or `dterm -v` for the version.
 
 ### Tabs
@@ -85,6 +102,7 @@ uses whichever of these helpers is installed:
 
 - Wayland: `wl-clipboard` (`wl-copy` / `wl-paste`)
 - X11: `xclip` or `xsel`
+- Windows: nothing to install, the system clipboard is used directly
 
 ## Notes
 

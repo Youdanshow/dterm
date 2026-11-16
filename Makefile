@@ -8,7 +8,10 @@ BIN     := target/release/$(NAME)
 PKGDIR  := target/deb/$(NAME)_$(VERSION)_$(ARCH)
 DEB     := target/deb/$(NAME)_$(VERSION)_$(ARCH).deb
 
-.PHONY: all build test deb install uninstall clean
+WIN_TARGET := x86_64-pc-windows-gnu
+WIN_EXE    := target/windows/$(NAME)-$(VERSION)-x86_64.exe
+
+.PHONY: all build test deb windows install uninstall clean
 
 all: build
 
@@ -43,6 +46,14 @@ deb: build
 	chmod -R u=rwX,go=rX $(PKGDIR)
 	dpkg-deb --root-owner-group --build $(PKGDIR) $(DEB)
 	@echo "Built $(DEB)"
+
+# Cross-compile a standalone Windows exe. Needs:
+#   rustup target add $(WIN_TARGET) && sudo apt install mingw-w64
+windows:
+	cargo build --release --target $(WIN_TARGET)
+	mkdir -p target/windows
+	cp target/$(WIN_TARGET)/release/$(NAME).exe $(WIN_EXE)
+	@echo "Built $(WIN_EXE)"
 
 install: build
 	mkdir -p $(DESTDIR)$(PREFIX)/bin

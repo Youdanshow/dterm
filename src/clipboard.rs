@@ -1,6 +1,8 @@
 //! System clipboard access: OSC 52 through the host terminal, plus the
 //! wl-clipboard / xclip / xsel helpers when they are installed.
 
+#![cfg_attr(windows, allow(dead_code, unused_imports))]
+
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, Sender};
@@ -64,6 +66,12 @@ fn pipe_to(cmd: &str, args: &[&str], text: &str) -> bool {
 /// two instances started together steal it from each other so that one of
 /// the selections is silently left unchanged.
 fn set_selections(text: &str) {
+    #[cfg(windows)]
+    {
+        let _ = clipboard_win::set_clipboard_string(text);
+        return;
+    }
+    #[cfg(not(windows))]
     if wayland() {
         pipe_to("wl-copy", &[], text);
         pipe_to("wl-copy", &["--primary"], text);
@@ -118,6 +126,18 @@ fn read_from(cmd: &str, args: &[&str]) -> Option<String> {
 /// Read the clipboard, or the primary selection when `primary` is set
 /// (falling back to the clipboard if the primary selection is empty).
 pub fn paste(primary: bool) -> Option<String> {
+    // Windows has a single clipboard and no primary selection.
+    #[cfg(windows)]
+    {
+        let _ = primary;
+        return clipboard_win::get_clipboard_string().ok().filter(|s| !s.is_empty());
+    }
+    #[cfg(not(windows))]
+    paste_unix(primary)
+}
+
+#[cfg(not(windows))]
+fn paste_unix(primary: bool) -> Option<String> {
     let get = |primary: bool| {
         if wayland() {
             if primary {

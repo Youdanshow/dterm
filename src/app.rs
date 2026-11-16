@@ -108,10 +108,16 @@ pub struct App {
 
 impl App {
     pub fn new(tx: SyncSender<AppEvent>, area: Rect) -> Result<App> {
-        let shell = std::env::var("SHELL")
+        // Unix: $SHELL, else /bin/sh. Windows: %COMSPEC%, else cmd.exe.
+        let (var, fallback) = if cfg!(windows) {
+            ("COMSPEC", "cmd.exe")
+        } else {
+            ("SHELL", "/bin/sh")
+        };
+        let shell = std::env::var(var)
             .ok()
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "/bin/sh".into());
+            .unwrap_or_else(|| fallback.into());
         let mut app = App {
             tabs: Vec::new(),
             active: 0,

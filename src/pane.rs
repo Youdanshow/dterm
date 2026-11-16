@@ -109,7 +109,8 @@ impl Pane {
             }
         });
 
-        let shell_name = shell.rsplit('/').next().unwrap_or(shell).to_string();
+        let shell_name = shell.rsplit(['/', '\\']).next().unwrap_or(shell);
+        let shell_name = shell_name.strip_suffix(".exe").unwrap_or(shell_name).to_string();
         Ok(Pane {
             parser: vt100::Parser::new(rows, cols, SCROLLBACK),
             selection: None,
@@ -209,8 +210,13 @@ impl Pane {
     }
 
     /// Working directory of the shell, so new panes can open in the same place.
+    /// Only known on Linux; elsewhere new panes open in dterm's own directory.
     pub fn cwd(&self) -> Option<PathBuf> {
-        std::fs::read_link(format!("/proc/{}/cwd", self.pid?)).ok()
+        if cfg!(target_os = "linux") {
+            std::fs::read_link(format!("/proc/{}/cwd", self.pid?)).ok()
+        } else {
+            None
+        }
     }
 }
 
