@@ -6,7 +6,7 @@ use std::sync::mpsc::{self, Sender, SyncSender};
 use std::thread;
 
 use anyhow::Result;
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 
 use crate::app::AppEvent;
 use crate::layout::PaneId;
@@ -46,8 +46,8 @@ pub struct Pane {
     pub cols: u16,
     shell_name: String,
     input: Sender<Vec<u8>>,
-    master: Box<dyn MasterPty + Send>,
-    child: Option<Box<dyn Child + Send + Sync>>,
+    master: Option<Box<dyn MasterPty + Send>>,
+    killer: Box<dyn ChildKiller + Send + Sync>,
     pid: Option<u32>,
 }
 
@@ -75,9 +75,18 @@ impl Pane {
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         cmd.env("DTERM", "1");
-        let child = pair.slave.spawn_command(cmd)?;
+        let mut child = pair.slave.spawn_command(cmd)?;
         drop(pair.slave);
         let pid = child.process_id();
+        let killer = child.clone_killer();
+
+        // Close the pane when the shell exits. The end of the pty output is
+        // not enough: a Windows pseudoconsole stays open after its shell dies.
+        let exited = events.clone();
+        thread::spawn(move || {
+            let _ = child.wait();
+            let _ = exited.send(AppEvent::Exit(id));
+        });
 
         // pty -> app
         let mut reader = pair.master.try_clone_reader()?;
@@ -118,8 +127,8 @@ impl Pane {
             cols,
             shell_name,
             input,
-            master: pair.master,
-            child: Some(child),
+            master: Some(pair.master),
+            killer,
             pid,
         })
     }
@@ -167,12 +176,14 @@ impl Pane {
         self.cols = cols;
         self.selection = None;
         self.parser.set_size(rows, cols);
-        let _ = self.master.resize(PtySize {
-            rows,
-            cols,
-            pixel_width: 0,
-            pixel_height: 0,
-        });
+        if let Some(master) = &self.master {
+            let _ = master.resize(PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            });
+        }
     }
 
     pub fn scrollback(&self) -> usize {
@@ -222,11 +233,11 @@ impl Pane {
 
 impl Drop for Pane {
     fn drop(&mut self) {
-        if let Some(mut child) = self.child.take() {
-            thread::spawn(move || {
-                let _ = child.kill();
-                let _ = child.wait();
-            });
+        let _ = self.killer.kill();
+        // Closing a Windows pseudoconsole can block until its output has been
+        // drained, so never do it on the UI thread.
+        if let Some(master) = self.master.take() {
+            thread::spawn(move || drop(master));
         }
     }
 }

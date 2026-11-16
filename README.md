@@ -46,7 +46,8 @@ sudo apt install mingw-w64
 make windows        # build target/windows/dterm-<version>-x86_64.exe
 ```
 
-On Windows, panes run `%COMSPEC%` (normally `cmd.exe`), copy and paste use the
+On Windows, panes run PowerShell (`pwsh.exe` if installed, else
+`powershell.exe`, else `%COMSPEC%`), copy and paste use the
 Windows clipboard directly, and new panes open in the directory dterm was
 started from.
 
@@ -56,8 +57,8 @@ started from.
 dterm
 ```
 
-dterm starts your `$SHELL` (falling back to `/bin/sh`; `%COMSPEC%` on Windows)
-in a single pane. Run
+dterm starts your `$SHELL` (falling back to `/bin/sh`; PowerShell on Windows)
+in a single pane. Set `DTERM_SHELL` to run a different shell. Run
 `dterm --help` for the key list, or `dterm -v` for the version.
 
 ### Tabs

@@ -106,18 +106,32 @@ pub struct App {
     drag: Drag,
 }
 
+/// The shell to run in panes: $DTERM_SHELL if set, else $SHELL (or /bin/sh)
+/// on Unix, and PowerShell (or %COMSPEC%, or cmd.exe) on Windows.
+fn default_shell() -> String {
+    let var = |name: &str| std::env::var(name).ok().filter(|s| !s.is_empty());
+    if let Some(shell) = var("DTERM_SHELL") {
+        return shell;
+    }
+    if cfg!(windows) {
+        let on_path = |exe: &str| {
+            std::env::var_os("PATH")
+                .is_some_and(|p| std::env::split_paths(&p).any(|dir| dir.join(exe).is_file()))
+        };
+        ["pwsh.exe", "powershell.exe"]
+            .into_iter()
+            .find(|exe| on_path(exe))
+            .map(String::from)
+            .or_else(|| var("COMSPEC"))
+            .unwrap_or_else(|| "cmd.exe".into())
+    } else {
+        var("SHELL").unwrap_or_else(|| "/bin/sh".into())
+    }
+}
+
 impl App {
     pub fn new(tx: SyncSender<AppEvent>, area: Rect) -> Result<App> {
-        // Unix: $SHELL, else /bin/sh. Windows: %COMSPEC%, else cmd.exe.
-        let (var, fallback) = if cfg!(windows) {
-            ("COMSPEC", "cmd.exe")
-        } else {
-            ("SHELL", "/bin/sh")
-        };
-        let shell = std::env::var(var)
-            .ok()
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| fallback.into());
+        let shell = default_shell();
         let mut app = App {
             tabs: Vec::new(),
             active: 0,
