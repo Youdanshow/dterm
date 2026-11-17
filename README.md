@@ -2,9 +2,9 @@
 
 A simple terminal multiplexer with tabs and split panes, written in Rust.
 
-dterm runs several shells inside one terminal. There is no prefix key and no
-configuration file: every action is a direct shortcut, and the mouse works for
-selecting, scrolling and pasting.
+dterm runs several shells inside one terminal, on Linux and Windows. There is
+no prefix key and no configuration file: every action is a direct shortcut, and
+the mouse works for selecting, scrolling and pasting.
 
 ## Features
 
@@ -13,10 +13,13 @@ selecting, scrolling and pasting.
 - Pane resizing and zoom
 - Mouse selection, copied to the system clipboard on release
 - 10,000 lines of scrollback per pane
-- New panes open in the working directory of the focused pane
+- New panes open in the working directory of the focused pane (Linux)
+- A pane closes when its shell exits, and dterm quits with the last pane
 - Mouse events are passed through to programs that ask for them (vim, htop, ...)
 
 ## Install
+
+### Linux
 
 Requires a Rust toolchain (`cargo`) and `make`.
 
@@ -36,20 +39,22 @@ sudo apt install ./target/deb/dterm_*.deb
 
 ### Windows
 
-dterm also runs on Windows 10 (1809 or later) and Windows 11. The exe is
-standalone: copy it anywhere on your `PATH` and run it from Windows Terminal.
-To cross-compile it from Linux:
+dterm runs on Windows 10 (1809 or later) and Windows 11. The exe is standalone:
+copy it anywhere on your `PATH` and run it from Windows Terminal.
+
+Build it on Windows with a Rust toolchain:
+
+```sh
+cargo build --release   # build target\release\dterm.exe
+```
+
+Or cross-compile it from Linux:
 
 ```sh
 rustup target add x86_64-pc-windows-gnu
 sudo apt install mingw-w64
-make windows        # build target/windows/dterm-<version>-x86_64.exe
+make windows            # build target/windows/dterm-<version>-x86_64.exe
 ```
-
-On Windows, panes run PowerShell (`pwsh.exe` if installed, else
-`powershell.exe`, else `%COMSPEC%`), copy and paste use the
-Windows clipboard directly, and new panes open in the directory dterm was
-started from.
 
 ## Usage
 
@@ -57,9 +62,17 @@ started from.
 dterm
 ```
 
-dterm starts your `$SHELL` (falling back to `/bin/sh`; PowerShell on Windows)
-in a single pane. Set `DTERM_SHELL` to run a different shell. Run
-`dterm --help` for the key list, or `dterm -v` for the version.
+dterm starts your shell in a single pane. Run `dterm --help` for the key list,
+or `dterm -v` for the version.
+
+The shell is chosen in this order:
+
+- `DTERM_SHELL`, if set (for example `DTERM_SHELL=cmd.exe`)
+- Linux: `$SHELL`, then `/bin/sh`
+- Windows: `pwsh.exe`, then `powershell.exe`, then `%COMSPEC%`
+
+Typing `exit` (or `Ctrl+D` on Linux) closes the pane. dterm quits when the last
+pane is closed.
 
 ### Tabs
 
@@ -95,28 +108,38 @@ in a single pane. Set `DTERM_SHELL` to run a different shell. Run
 
 `Ctrl+Q` quits dterm.
 
+Windows has no primary selection, so `Shift+Insert` and middle click paste the
+clipboard there.
+
 ## Clipboard support
 
-Copying uses OSC 52 through the host terminal, which also works over SSH when
-the terminal allows it. For pasting, and as a second path for copying, dterm
-uses whichever of these helpers is installed:
+On Linux, copying uses OSC 52 through the host terminal, which also works over
+SSH when the terminal allows it. For pasting, and as a second path for copying,
+dterm uses whichever of these helpers is installed:
 
 - Wayland: `wl-clipboard` (`wl-copy` / `wl-paste`)
 - X11: `xclip` or `xsel`
-- Windows: nothing to install, the system clipboard is used directly
+
+On Windows there is nothing to install: dterm reads and writes the system
+clipboard directly.
 
 ## Notes
 
 - Panes run with `TERM=xterm-256color` and `COLORTERM=truecolor`. `DTERM=1` is
   set so shells and scripts can detect that they are running inside dterm.
-- Telling `Ctrl+Shift+C` apart from `Ctrl+C` requires a host terminal that
-  supports the kitty keyboard protocol (kitty, foot, WezTerm, Alacritty, ...).
+- On Linux, telling `Ctrl+Shift+C` apart from `Ctrl+C` requires a host terminal
+  that supports the kitty keyboard protocol (kitty, foot, WezTerm, Alacritty,
+  ...).
+- On Windows, new panes open in the directory dterm was started from, not in
+  the directory of the focused pane.
 
 ## Development
 
 ```sh
-cargo run     # debug build
-make test     # run the tests
+cargo run       # debug build
+make test       # run the tests
+make deb        # Debian package
+make windows    # Windows exe (cross-compiled)
 make clean
 ```
 
